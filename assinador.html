@@ -6,405 +6,810 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <style>
-/* Layout: painel de passos à esquerda, folha do documento à direita; empilha no celular */
+/* Layout: fluxo de 4 passos (coluna) + prévia ao vivo da folha; no celular empilha e ganha barra de ação fixa.
+   O local é escolhido num editor em tela cheia, desenhando um retângulo sobre a página. */
 :root{
-  --bg:#eef0f4; --panel:#ffffff; --fg:#161b2b; --muted:#5b6276; --line:#d5d9e3;
-  --ink:#1d2f8f; --ink-soft:#e3e7fa; --paper:#ffffff; --ok:#17794a; --err:#b3261e;
-  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --r:10px;
+  --bg:#eceef3; --panel:#ffffff; --sunk:#f5f6f9; --fg:#151a2a; --muted:#596178; --line:#d6dae4;
+  --ink:#1d2f8f; --ink-2:#2c43c4; --ink-soft:#e4e8fb; --on-ink:#ffffff;
+  --desk:#cfd3dd; --ok:#16774a; --ok-soft:#e1f3e9; --err:#b3261e; --err-soft:#fbe7e5;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --r:14px; --shadow:0 1px 2px rgba(20,26,50,.06),0 6px 20px rgba(20,26,50,.06);
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#12151d; --panel:#1b1f2b; --fg:#e8eaf2; --muted:#9aa1b5; --line:#2e3446;
-  --ink:#8fa2ff; --ink-soft:#252c4a; --paper:#2a2f3d; --ok:#5cc98f; --err:#ff8a80; color-scheme:dark}}
+  --bg:#10131b; --panel:#191d29; --sunk:#141823; --fg:#e9ebf3; --muted:#9aa2b8; --line:#2b3145;
+  --ink:#93a5ff; --ink-2:#b3c0ff; --ink-soft:#232b4d; --on-ink:#0f1430;
+  --desk:#0b0d13; --ok:#62cf95; --ok-soft:#173226; --err:#ff8c82; --err-soft:#3a1d1b; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#12151d; --panel:#1b1f2b; --fg:#e8eaf2; --muted:#9aa1b5; --line:#2e3446;
-  --ink:#8fa2ff; --ink-soft:#252c4a; --paper:#2a2f3d; --ok:#5cc98f; --err:#ff8a80; color-scheme:dark}
+  --bg:#10131b; --panel:#191d29; --sunk:#141823; --fg:#e9ebf3; --muted:#9aa2b8; --line:#2b3145;
+  --ink:#93a5ff; --ink-2:#b3c0ff; --ink-soft:#232b4d; --on-ink:#0f1430;
+  --desk:#0b0d13; --ok:#62cf95; --ok-soft:#173226; --err:#ff8c82; --err-soft:#3a1d1b; color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 img{max-width:100%}
+html{-webkit-text-size-adjust:100%}
 body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5;
-  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
-.wrap{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:24px;align-items:start}
-@media (max-width:820px){.wrap{grid-template-columns:minmax(0,1fr)}}
-header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
-h1{font-family:var(--display);font-size:1.7rem;margin:0;letter-spacing:-.01em;text-wrap:balance}
-header p{margin:0;color:var(--muted)}
-.steps{display:flex;flex-direction:column;gap:14px;min-width:0}
-.step{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:10px}
-.step h2{font-family:var(--display);font-size:1rem;margin:0;display:flex;align-items:center;gap:10px}
-.num{width:24px;height:24px;border-radius:50%;background:var(--ink-soft);color:var(--ink);display:inline-grid;place-items:center;font-size:.8rem;font-variant-numeric:tabular-nums;flex:none}
-.step.done .num{background:var(--ink);color:var(--panel)}
-.hint{margin:0;color:var(--muted);font-size:.86rem}
-.file{display:flex;flex-direction:column;gap:6px}
-.file label.btn{align-self:flex-start}
-.fname{font-size:.85rem;color:var(--muted);word-break:break-all}
-input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.btn{font:inherit;font-weight:600;font-size:.92rem;border-radius:8px;padding:9px 14px;cursor:pointer;border:1px solid var(--ink);background:transparent;color:var(--ink);display:inline-flex;align-items:center;gap:8px;justify-content:center}
-.btn.primary{background:var(--ink);color:var(--panel)}
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 40px}
+button{font:inherit;color:inherit}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- topo ---------- */
+.top{max-width:1180px;margin:0 auto 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.logo{width:40px;height:40px;border-radius:11px;background:var(--ink);display:grid;place-items:center;flex:none}
+.logo svg{width:24px;height:24px}
+.top h1{font-family:var(--display);font-size:1.45rem;line-height:1.1;margin:0;letter-spacing:-.01em}
+.top .sub{color:var(--muted);font-size:.85rem;margin:0}
+.privacy{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:.78rem;color:var(--ok);background:var(--ok-soft);padding:5px 10px;border-radius:999px}
+.privacy svg{width:14px;height:14px}
+
+/* ---------- layout ---------- */
+.layout{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:22px;align-items:start}
+@media (max-width:860px){.layout{grid-template-columns:minmax(0,1fr)}}
+.flow{display:flex;flex-direction:column;gap:12px;min-width:0}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:var(--shadow);min-width:0;transition:border-color .2s}
+.card.drag{border-color:var(--ink);background:var(--ink-soft)}
+.card-h{display:flex;align-items:center;gap:10px}
+.card-h h2{font-family:var(--display);font-size:1.02rem;margin:0;flex:1}
+.n{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--line);color:var(--muted);display:grid;place-items:center;font-size:.8rem;font-weight:600;flex:none;font-variant-numeric:tabular-nums}
+.card.current .n{border-color:var(--ink);color:var(--ink)}
+.card.done .n{background:var(--ok);border-color:var(--ok);color:var(--panel)}
+.pill{font-size:.72rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:var(--sunk);color:var(--muted)}
+.card.done .pill{background:var(--ok-soft);color:var(--ok)}
+.card.locked{opacity:.6}
+
+.btn{font-weight:600;font-size:.93rem;border-radius:10px;padding:10px 16px;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--fg);display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;text-decoration:none;white-space:nowrap}
+.btn svg{width:18px;height:18px;flex:none}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.btn.primary:hover:not(:disabled){background:var(--ink-2);border-color:var(--ink-2)}
+.btn.soft{background:var(--ink-soft);border-color:transparent;color:var(--ink)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--ink)}
+.btn.block{width:100%}
 .btn:disabled{opacity:.45;cursor:not-allowed}
-.btn:focus-visible,input:focus-visible,label.btn:focus-within{outline:3px solid var(--ink);outline-offset:2px}
-.link{font:inherit;font-size:.85rem;background:none;border:0;color:var(--ink);text-decoration:underline;cursor:pointer;padding:0;align-self:flex-start}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.row input[type=text]{flex:1 1 140px;min-width:0;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
-.field{display:flex;flex-direction:column;gap:4px;font-size:.88rem}
+:focus-visible{outline:3px solid var(--ink-2);outline-offset:2px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+
+.drop{border:1.5px dashed var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;background:var(--sunk);cursor:pointer}
+.drop:hover{border-color:var(--ink)}
+.drop .hint{font-size:.82rem}
+.hint{margin:0;color:var(--muted);font-size:.86rem}
+.filerow{display:flex;align-items:center;gap:12px;min-width:0}
+.fileic{width:38px;height:46px;border-radius:6px;background:var(--err-soft);color:var(--err);display:grid;place-items:center;font-size:.62rem;font-weight:700;letter-spacing:.04em;flex:none}
+.filemeta{min-width:0;flex:1}
+.filemeta b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.filemeta span{font-size:.82rem;color:var(--muted)}
+
+.sigbox{border-radius:12px;border:1px solid var(--line);background:#fff repeating-conic-gradient(#eef0f5 0 25%,#fff 0 50%) 0 0/16px 16px;min-height:96px;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-items:center;padding:12px}
+.sigbox img{max-height:96px;max-width:100%;display:block}
+details.adj{border-top:1px solid var(--line);padding-top:10px}
+details.adj summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--ink);list-style:none;display:flex;align-items:center;gap:6px}
+details.adj summary::-webkit-details-marker{display:none}
+details.adj summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+details.adj[open] summary::before{transform:rotate(45deg)}
+.adj-body{display:flex;flex-direction:column;gap:10px;padding-top:10px}
+.field{display:flex;flex-direction:column;gap:2px;font-size:.86rem}
 .field span{display:flex;justify-content:space-between;color:var(--muted)}
 input[type=range]{width:100%;accent-color:var(--ink)}
-.check{display:flex;gap:8px;align-items:flex-start;font-size:.88rem;color:var(--muted)}
-.check input{accent-color:var(--ink);margin-top:3px}
-.sigprev{background:repeating-conic-gradient(var(--line) 0 25%,transparent 0 50%) 0 0/14px 14px;border-radius:8px;border:1px solid var(--line);min-height:70px;display:grid;place-items:center;padding:8px}
-.sigprev img{max-height:110px;max-width:100%;width:auto;height:auto;display:block;min-width:0}
-.sigprev{grid-template-columns:minmax(0,1fr);justify-items:center}
-.status{font-size:.88rem;margin:0;min-height:1.3em}
-.status.ok{color:var(--ok)} .status.err{color:var(--err)}
-.stage{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0;position:sticky;top:max(12px,env(safe-area-inset-top,0px))}
-@media (max-width:820px){.stage{position:static}}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
-.pager{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums;font-size:.9rem}
-.pager .btn{padding:6px 10px}
-.sheet{position:relative;margin:0 auto;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18),0 8px 24px rgba(0,0,0,.08);touch-action:none;user-select:none;-webkit-user-select:none;cursor:crosshair;max-width:100%}
+.check{display:flex;gap:8px;align-items:flex-start;font-size:.86rem;color:var(--muted);cursor:pointer}
+.check input{accent-color:var(--ink);margin-top:3px;flex:none}
+.linkbtn{background:none;border:0;padding:0;color:var(--err);font-size:.84rem;text-decoration:underline;cursor:pointer;align-self:flex-start}
+
+.placeinfo{display:flex;align-items:center;gap:10px;background:var(--sunk);border-radius:10px;padding:10px 12px;font-size:.88rem}
+.placeinfo svg{width:20px;height:20px;color:var(--ink);flex:none}
+.placeinfo b{font-variant-numeric:tabular-nums}
+
+.status{margin:0;font-size:.88rem;padding:10px 12px;border-radius:10px}
+.status.ok{background:var(--ok-soft);color:var(--ok)}
+.status.err{background:var(--err-soft);color:var(--err)}
+.status:empty{display:none}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row .btn{flex:1 1 auto}
+
+/* ---------- prévia ao vivo ---------- */
+.preview{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0;position:sticky;top:max(14px,env(safe-area-inset-top,0px))}
+@media (max-width:860px){.preview{position:static}}
+.pv-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pv-bar h2{font-family:var(--display);font-size:1rem;margin:0;flex:1}
+.pager{display:inline-flex;align-items:center;gap:4px;font-size:.86rem;font-variant-numeric:tabular-nums;color:var(--muted)}
+.ib{width:36px;height:36px;border-radius:9px;border:1px solid var(--line);background:var(--panel);cursor:pointer;display:grid;place-items:center;color:var(--fg);padding:0}
+.ib svg{width:18px;height:18px}
+.ib:disabled{opacity:.4;cursor:not-allowed}
+.desk{background:var(--desk);border-radius:10px;padding:18px;display:flex;justify-content:center;min-width:0}
+.sheet{position:relative;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.18),0 12px 30px rgba(0,0,0,.12);max-width:100%;cursor:pointer}
 .sheet canvas{display:block;width:100%;height:auto}
-.sig{position:absolute;cursor:grab;outline:1.5px dashed var(--ink);outline-offset:2px;touch-action:none}
-.sig img{width:100%;height:100%;display:block;pointer-events:none}
-.sig .h{position:absolute;right:-9px;bottom:-9px;width:18px;height:18px;border-radius:50%;background:var(--ink);border:2px solid #fff;cursor:nwse-resize}
-.empty{border:1.5px dashed var(--line);border-radius:var(--r);padding:40px 20px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:12px;align-items:center}
-.empty strong{color:var(--fg);font-family:var(--display);font-size:1.1rem}
-.foot{font-size:.8rem;color:var(--muted);margin:0}
+.sheet .placed{position:absolute;object-fit:contain;pointer-events:none}
+.sheet .placed-box{position:absolute;outline:1.5px dashed rgba(29,47,143,.55);outline-offset:2px;pointer-events:none}
+.empty{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding:26px 12px;color:var(--muted)}
+.empty svg.ill{width:min(260px,70%);height:auto}
+.empty strong{color:var(--fg);font-family:var(--display);font-size:1.08rem}
+.empty ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:.88rem;text-align:left}
+.empty li{display:flex;gap:8px;align-items:baseline}
+.empty li b{color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* ---------- barra de ação (celular) ---------- */
+.cta{display:none}
+@media (max-width:860px){
+  body{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+  .cta{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--panel);border-top:1px solid var(--line);
+    padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-shadow:0 -6px 20px rgba(20,26,50,.08)}
+  .cta .btn{width:100%;min-height:50px;font-size:1rem}
+}
+
+/* ---------- editor do local (tela cheia) ---------- */
+.picker{position:fixed;inset:0;z-index:50;background:var(--desk);display:flex;flex-direction:column}
+.pk-top{background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;
+  padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px))}
+.pk-title{flex:1;min-width:0;text-align:center;display:flex;flex-direction:column}
+.pk-title strong{font-family:var(--display);font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-title span{font-size:.78rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-tools{background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between;
+  padding:8px max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px))}
+.seg{display:inline-flex;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:7px;padding:6px 10px;font-size:.84rem;font-weight:600;color:var(--muted);display:inline-flex;align-items:center;gap:6px;cursor:pointer;min-height:34px}
+.seg button svg{width:16px;height:16px}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.zoom{display:inline-flex;align-items:center;gap:4px}
+.zoom output{min-width:48px;text-align:center;font-size:.84rem;font-variant-numeric:tabular-nums;color:var(--muted)}
+.pk-view{flex:1;overflow:auto;display:flex;padding:20px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.pk-stage{position:relative;margin:auto;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25);flex:none;user-select:none;-webkit-user-select:none;transform-origin:0 0}
+.pk-stage canvas{display:block;width:100%;height:100%}
+.pk-stage.draw{cursor:crosshair;touch-action:none}
+.pk-stage.pan{cursor:grab;touch-action:pan-x pan-y}
+.pk-stage.pan.grabbing{cursor:grabbing}
+.sel{position:absolute;outline:2px solid var(--sel,#2c43c4);background:rgba(44,67,196,.07);cursor:move;touch-action:none}
+.sel:focus-visible{outline:3px solid #2c43c4;outline-offset:0}
+.sel img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.sel .dims{position:absolute;left:-2px;bottom:calc(100% + 6px);background:#2c43c4;color:#fff;font-size:.72rem;font-weight:600;padding:2px 7px;border-radius:5px;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}
+.sel.low .dims{bottom:auto;top:calc(100% + 6px)}
+.sel i{position:absolute;width:14px;height:14px;background:#fff;border:2px solid #2c43c4;border-radius:3px;touch-action:none}
+.sel i::before{content:"";position:absolute;inset:-12px}
+@media (pointer:coarse){.sel i{width:20px;height:20px;border-radius:50%}}
+.sel i[data-h="nw"]{left:0;top:0;transform:translate(-50%,-50%);cursor:nwse-resize}
+.sel i[data-h="n"]{left:50%;top:0;transform:translate(-50%,-50%);cursor:ns-resize}
+.sel i[data-h="ne"]{left:100%;top:0;transform:translate(-50%,-50%);cursor:nesw-resize}
+.sel i[data-h="e"]{left:100%;top:50%;transform:translate(-50%,-50%);cursor:ew-resize}
+.sel i[data-h="se"]{left:100%;top:100%;transform:translate(-50%,-50%);cursor:nwse-resize}
+.sel i[data-h="s"]{left:50%;top:100%;transform:translate(-50%,-50%);cursor:ns-resize}
+.sel i[data-h="sw"]{left:0;top:100%;transform:translate(-50%,-50%);cursor:nesw-resize}
+.sel i[data-h="w"]{left:0;top:50%;transform:translate(-50%,-50%);cursor:ew-resize}
+.pk-bottom{background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between;
+  padding:8px max(12px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+.pk-msg{font-size:.84rem;color:var(--muted);display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 220px}
+.pk-msg svg{width:18px;height:18px;color:var(--ink);flex:none}
+.find{display:flex;gap:6px;flex:1 1 260px;max-width:420px;min-width:0}
+@media (max-width:560px){.pk-msg,.find{flex-basis:100%;max-width:none}}
+.sel.small i[data-h="n"],.sel.small i[data-h="s"],.sel.small i[data-h="e"],.sel.small i[data-h="w"]{display:none}
+.find input{flex:1;min-width:0;font:inherit;font-size:.88rem;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--sunk);color:var(--fg);min-height:38px}
+.find .btn{min-height:38px;padding:6px 12px;font-size:.86rem}
+.loupe{position:fixed;z-index:60;width:124px;height:124px;border-radius:50%;border:3px solid #2c43c4;box-shadow:0 8px 24px rgba(0,0,0,.35);pointer-events:none;background:#fff}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
-<div class="wrap">
-  <header>
+<header class="top">
+  <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="5" y="2.5" width="14" height="19" rx="2" fill="#fff"/><path d="M8 7h8M8 10h6" stroke="#c3c9df" stroke-width="1.4" stroke-linecap="round"/><path d="M7.5 17c1.2-2.6 2.2-2.7 2.6-1.2.4 1.6 1.3 1.7 2.2-.2.8-1.6 1.6-1.4 2 .1.3 1 .9 1.2 2.2.4" stroke="#1d2f8f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <div>
     <h1>Assinador de PDF</h1>
-    <p>Tudo é processado neste aparelho. Nenhum arquivo é enviado para a internet.</p>
-  </header>
+    <p class="sub">Coloque sua assinatura no ponto exato do documento</p>
+  </div>
+  <span class="privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Nada sai do seu aparelho</span>
+</header>
 
-  <div class="steps">
-    <section class="step" id="s1">
-      <h2><span class="num">1</span>Documento</h2>
-      <div class="file">
-        <label class="btn primary" for="docIn">Escolher PDF<input type="file" id="docIn" accept="application/pdf,.pdf"></label>
-        <span class="fname" id="docName">Nenhum documento escolhido</span>
+<main class="layout">
+  <div class="flow">
+    <!-- 1 Documento -->
+    <section class="card" id="cDoc" aria-labelledby="hDoc">
+      <div class="card-h"><span class="n">1</span><h2 id="hDoc">Documento</h2><span class="pill" id="pDoc">Falta</span></div>
+      <label class="drop" for="docIn" id="docDrop">
+        <span class="btn primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>Escolher PDF</span>
+        <span class="hint">ou arraste o arquivo até aqui</span>
+        <input type="file" id="docIn" accept="application/pdf,.pdf">
+      </label>
+      <div class="filerow" id="docRow" hidden>
+        <span class="fileic">PDF</span>
+        <div class="filemeta"><b id="docName"></b><span id="docMeta"></span></div>
+        <label class="btn ghost" for="docIn">Trocar</label>
       </div>
     </section>
 
-    <section class="step" id="s2">
-      <h2><span class="num">2</span>Assinatura</h2>
-      <p class="hint">PDF escaneado (CamScanner etc.) ou foto PNG/JPG. O fundo branco é removido automaticamente.</p>
-      <div class="file">
-        <label class="btn primary" for="sigIn">Escolher assinatura<input type="file" id="sigIn" accept="application/pdf,.pdf,image/png,image/jpeg"></label>
-        <span class="fname" id="sigName">Nenhuma assinatura escolhida</span>
+    <!-- 2 Assinatura -->
+    <section class="card" id="cSig" aria-labelledby="hSig">
+      <div class="card-h"><span class="n">2</span><h2 id="hSig">Assinatura</h2><span class="pill" id="pSig">Falta</span></div>
+      <label class="drop" for="sigIn" id="sigDrop">
+        <span class="btn primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-6 5-6 6-3s2 3 4-1 4-3 5 0 2 2 3 1"/><path d="M3 21h18"/></svg>Escolher assinatura</span>
+        <span class="hint">PDF escaneado (CamScanner etc.) ou foto PNG/JPG. O fundo branco é removido.</span>
+        <input type="file" id="sigIn" accept="application/pdf,.pdf,image/png,image/jpeg">
+      </label>
+      <div id="sigFilled" hidden>
+        <div class="sigbox" id="sigBox"></div>
+        <div class="filerow" style="margin-top:10px">
+          <div class="filemeta"><b id="sigName"></b><span id="sigMeta"></span></div>
+          <label class="btn ghost" for="sigIn">Trocar</label>
+        </div>
       </div>
-      <div class="sigprev" id="sigPrev"><span class="hint">A assinatura recortada aparece aqui</span></div>
-      <label class="field" for="thr"><span>Limpeza do fundo <b id="thrV">225</b></span>
-        <input type="range" id="thr" min="150" max="250" value="225"></label>
-      <label class="check" for="foot"><input type="checkbox" id="foot" checked>Ignorar o rodapé da digitalização (marca "Digitalizado com CamScanner")</label>
-      <label class="check" for="remember"><input type="checkbox" id="remember" checked>Lembrar esta assinatura neste aparelho</label>
-      <button class="link" id="forget" type="button" hidden>Apagar a assinatura guardada</button>
+      <details class="adj" id="adj">
+        <summary>Ajustes da assinatura</summary>
+        <div class="adj-body">
+          <label class="field" for="thr"><span>Limpeza do fundo <b id="thrV">225</b></span>
+            <input type="range" id="thr" min="150" max="250" value="225"></label>
+          <label class="check" for="foot"><input type="checkbox" id="foot" checked>Ignorar o rodapé da digitalização (marca "Digitalizado com CamScanner")</label>
+          <label class="check" for="remember"><input type="checkbox" id="remember" checked>Lembrar esta assinatura neste aparelho</label>
+          <button class="linkbtn" id="forget" type="button" hidden>Apagar a assinatura guardada</button>
+        </div>
+      </details>
     </section>
 
-    <section class="step" id="s3">
-      <h2><span class="num">3</span>Posição</h2>
-      <p class="hint">Toque na página para colocar a assinatura e arraste para ajustar. Ou procure um texto e ela vai para cima dele.</p>
-      <div class="row">
-        <input type="text" id="q" value="DATA:" placeholder="Ex.: DATA:, ASSINATURA">
-        <button class="btn" id="findBtn" type="button">Pôr acima</button>
+    <!-- 3 Local -->
+    <section class="card" id="cPos" aria-labelledby="hPos">
+      <div class="card-h"><span class="n">3</span><h2 id="hPos">Local da assinatura</h2><span class="pill" id="pPos">Falta</span></div>
+      <p class="hint" id="posHint">Abra o documento e desenhe um retângulo exatamente onde a assinatura deve ficar.</p>
+      <div class="placeinfo" id="posInfo" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="10" rx="1.5" stroke-dasharray="3 2"/></svg>
+        <span id="posText"></span>
       </div>
-      <label class="field" for="size"><span>Tamanho <b id="sizeV">29%</b></span>
-        <input type="range" id="size" min="8" max="70" value="29"></label>
+      <button class="btn soft block" id="openPicker" type="button" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/></svg>
+        <span id="openPickerLbl">Marcar no documento</span></button>
     </section>
 
-    <section class="step" id="s4">
-      <h2><span class="num">4</span>Salvar</h2>
-      <button class="btn primary" id="saveBtn" type="button" disabled>Gerar PDF assinado</button>
-      <p class="status" id="status" role="status"></p>
+    <!-- 4 Salvar -->
+    <section class="card" id="cSave" aria-labelledby="hSave">
+      <div class="card-h"><span class="n">4</span><h2 id="hSave">PDF assinado</h2><span class="pill" id="pSave">Falta</span></div>
+      <button class="btn primary block" id="genBtn" type="button" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Gerar e baixar PDF assinado</button>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+      <div class="row" id="afterRow" hidden>
+        <button class="btn soft" id="shareBtn" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Compartilhar</button>
+        <button class="btn" id="againBtn" type="button">Baixar de novo</button>
+        <button class="btn ghost" id="newBtn" type="button">Assinar outro documento</button>
+      </div>
     </section>
   </div>
 
-  <div class="stage">
-    <div class="bar">
-      <div class="pager">
-        <button class="btn" id="prev" type="button" aria-label="Página anterior">‹</button>
-        <span id="pageLbl">Página – de –</span>
-        <button class="btn" id="next" type="button" aria-label="Próxima página">›</button>
+  <!-- prévia -->
+  <section class="preview" aria-labelledby="hPv">
+    <div class="pv-bar">
+      <h2 id="hPv">Prévia</h2>
+      <div class="pager" id="pvPager" hidden>
+        <button class="ib" id="pvPrev" type="button" aria-label="Página anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <span id="pvLbl">1 / 1</span>
+        <button class="ib" id="pvNext" type="button" aria-label="Próxima página"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
       </div>
-      <button class="link" id="demo" type="button">Testar com um exemplo</button>
     </div>
-    <div class="empty" id="empty">
-      <strong>Escolha um PDF para começar</strong>
-      <span>A página aparece aqui. Depois você escolhe a assinatura e toca onde ela deve ficar.</span>
+    <div class="empty" id="pvEmpty">
+      <svg class="ill" viewBox="0 0 260 180" aria-hidden="true">
+        <rect x="58" y="8" width="144" height="168" rx="6" fill="var(--panel)" stroke="var(--line)"/>
+        <path d="M78 34h104M78 48h86M78 62h96M78 76h70" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/>
+        <rect x="104" y="104" width="84" height="40" rx="2" fill="var(--ink-soft)" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 4"/>
+        <path d="M112 132c6-14 11-15 13-7s7 9 12-1 9-8 11 0 5 6 12 1 8-4 12-2" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>
+        <path d="M78 150h60" stroke="var(--muted)" stroke-width="1.5"/>
+        <circle cx="188" cy="144" r="5" fill="#fff" stroke="var(--ink)" stroke-width="2"/>
+      </svg>
+      <strong>Sua folha aparece aqui</strong>
+      <ol>
+        <li><b>1</b>Escolha o PDF que vai ser assinado</li>
+        <li><b>2</b>Escolha a imagem ou o PDF da assinatura</li>
+        <li><b>3</b>Desenhe um retângulo no ponto exato da folha</li>
+      </ol>
+      <button class="btn ghost" id="demo" type="button">Ver com um exemplo</button>
     </div>
-    <div class="sheet" id="sheet" hidden>
-      <canvas id="cv"></canvas>
-      <div class="sig" id="sig" hidden><img id="sigImg" alt="Assinatura"><div class="h" id="handle"></div></div>
+    <div class="desk" id="pvDesk" hidden>
+      <div class="sheet" id="pvSheet" title="Toque para marcar o local">
+        <canvas id="pvCv"></canvas>
+        <div class="placed-box" id="pvBox" hidden></div>
+        <img class="placed" id="pvSig" alt="Assinatura posicionada" hidden>
+      </div>
     </div>
-    <p class="foot" id="footNote"></p>
+  </section>
+</main>
+
+<div class="cta" id="cta"><button class="btn primary" id="ctaBtn" type="button">Escolher PDF</button></div>
+
+<!-- Editor do local -->
+<div class="picker" id="picker" role="dialog" aria-modal="true" aria-labelledby="pkTitle" hidden>
+  <div class="pk-top">
+    <button class="btn ghost" id="pkCancel" type="button">Cancelar</button>
+    <div class="pk-title"><strong id="pkTitle">Onde vai a assinatura?</strong><span id="pkSub">Desenhe um retângulo na página</span></div>
+    <button class="btn primary" id="pkOk" type="button" disabled>Confirmar</button>
   </div>
+  <div class="pk-tools">
+    <div class="seg" role="group" aria-label="Ferramenta">
+      <button type="button" id="toolDraw" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="7" width="16" height="10" rx="1" stroke-dasharray="3 2"/></svg>Marcar</button>
+      <button type="button" id="toolPan" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>Mover folha</button>
+    </div>
+    <div class="zoom">
+      <button class="ib" id="zOut" type="button" aria-label="Diminuir zoom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 12h12"/></svg></button>
+      <output id="zLbl">100%</output>
+      <button class="ib" id="zIn" type="button" aria-label="Aumentar zoom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 12h12M12 6v12"/></svg></button>
+      <button class="btn ghost" id="zFit" type="button" style="min-height:36px;padding:6px 10px">Ajustar</button>
+    </div>
+    <div class="pager" id="pkPager">
+      <button class="ib" id="pkPrev" type="button" aria-label="Página anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <span id="pkLbl">1 / 1</span>
+      <button class="ib" id="pkNext" type="button" aria-label="Próxima página"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+  </div>
+  <div class="pk-view" id="pkView">
+    <div class="pk-stage draw" id="stage">
+      <canvas id="pkCv"></canvas>
+      <div class="sel" id="sel" tabindex="0" role="group" aria-label="Área da assinatura. Use as setas para mover e Shift com setas para mudar o tamanho." hidden>
+        <img id="selImg" alt="">
+        <span class="dims" id="dims"></span>
+        <i data-h="nw"></i><i data-h="n"></i><i data-h="ne"></i><i data-h="e"></i><i data-h="se"></i><i data-h="s"></i><i data-h="sw"></i><i data-h="w"></i>
+      </div>
+    </div>
+  </div>
+  <div class="pk-bottom">
+    <div class="pk-msg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span id="pkMsg">Arraste o dedo ou o mouse sobre a folha para desenhar a área. Use dois dedos para mover e dar zoom.</span></div>
+    <form class="find" id="findForm">
+      <label class="sr" for="q">Achar um texto no documento</label>
+      <input id="q" type="search" placeholder="Achar texto, ex.: DATA:" autocomplete="off">
+      <button class="btn soft" type="submit">Pôr acima</button>
+    </form>
+  </div>
+  <canvas class="loupe" id="loupe" width="248" height="248" hidden></canvas>
 </div>
 
 <script>
 (() => {
 const $ = id => document.getElementById(id);
-const S = {
-  docBytes:null, docName:"documento.pdf", pdf:null, page:1, pages:0, vp1:null,
-  sigSrc:null, sigPng:null, sigUrl:null, sigAspect:0.3,
-  place:null, // {page, x, y, w} em fração da largura/altura da página (canto superior esquerdo)
-  matches:[], matchIdx:-1, isDemo:false
-};
+const S = { docBytes:null, docName:"", pdf:null, pages:0, sizes:{},
+  sigSrc:null, sigPng:null, sigUrl:null, sigAspect:0.3, sigName:"",
+  place:null, pvPage:1, out:null, outName:"" };
 if (window.pdfjsLib && window.pdfjsWorker) pdfjsLib.GlobalWorkerOptions.workerSrc = "";
+const inClaude = !!(window.claude && window.claude.use);
 let downloads = null;
-if (window.claude && claude.use) claude.use("downloads").then(d => { downloads = d; }).catch(() => {});
+if (inClaude) claude.use("downloads").then(d => { downloads = d; }).catch(() => {});
+const CM = 2.54/72;
+const fmt = n => n.toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1});
+const clamp = (v,a,b) => Math.min(b,Math.max(a,v));
 
 function status(msg, kind){ const el=$("status"); el.textContent=msg||""; el.className="status"+(kind?" "+kind:""); }
-function refresh(){
-  $("s1").classList.toggle("done", !!S.pdf);
-  $("s2").classList.toggle("done", !!S.sigPng);
-  $("s3").classList.toggle("done", !!S.place);
-  $("saveBtn").disabled = !(S.pdf && S.sigPng && S.place);
-  $("pageLbl").textContent = S.pdf ? `Página ${S.page} de ${S.pages}` : "Página – de –";
-  $("prev").disabled = !S.pdf || S.page<=1; $("next").disabled = !S.pdf || S.page>=S.pages;
-  $("sizeV").textContent = $("size").value+"%"; $("thrV").textContent = $("thr").value;
-  positionSig();
+async function pageSize(n){
+  if(!S.sizes[n]){ const p=await S.pdf.getPage(n); const v=p.getViewport({scale:1}); S.sizes[n]={width:v.width,height:v.height}; }
+  return S.sizes[n];
 }
+/* a assinatura é encaixada no retângulo mantendo a proporção, centralizada (igual ao object-fit: contain) */
+function fitSig(r, sz){
+  const rw=r.w*sz.width, rh=r.h*sz.height, a=S.sigAspect;
+  let w=rw, h=rw*a; if(h>rh){ h=rh; w=rh/a; }
+  return { x:r.x+(rw-w)/2/sz.width, y:r.y+(rh-h)/2/sz.height, w:w/sz.width, h:h/sz.height };
+}
+function dimsText(r, sz){ return `${fmt(r.w*sz.width*CM)} × ${fmt(r.h*sz.height*CM)} cm`; }
 
-/* ---------- Documento ---------- */
+/* ============ estado geral / passos ============ */
+function update(){
+  const hasDoc=!!S.pdf, hasSig=!!S.sigPng, hasPos=!!S.place, hasOut=!!S.out;
+  const set=(card,pill,done,current,locked)=>{ $(card).classList.toggle("done",done); $(card).classList.toggle("current",current); $(card).classList.toggle("locked",!!locked); $(pill).textContent=done?"Pronto":"Falta"; };
+  set("cDoc","pDoc",hasDoc,!hasDoc);
+  set("cSig","pSig",hasSig,hasDoc&&!hasSig);
+  set("cPos","pPos",hasPos,hasDoc&&hasSig&&!hasPos,!(hasDoc&&hasSig));
+  set("cSave","pSave",hasOut,hasPos&&!hasOut,!hasPos);
+  $("docDrop").hidden=hasDoc; $("docRow").hidden=!hasDoc;
+  $("sigDrop").hidden=hasSig; $("sigFilled").hidden=!hasSig;
+  $("openPicker").disabled=!(hasDoc&&hasSig);
+  $("openPickerLbl").textContent=hasPos?"Alterar o local":"Marcar no documento";
+  $("posHint").hidden=hasPos; $("posInfo").hidden=!hasPos;
+  $("genBtn").disabled=!(hasDoc&&hasSig&&hasPos);
+  $("afterRow").hidden=!hasOut;
+  $("thrV").textContent=$("thr").value;
+  // ação principal no celular
+  const [lbl]=nextAction(); $("ctaBtn").textContent=lbl;
+}
+function nextAction(){
+  if(!S.pdf) return ["Escolher PDF", ()=>$("docIn").click()];
+  if(!S.sigPng) return ["Escolher assinatura", ()=>$("sigIn").click()];
+  if(!S.place) return ["Marcar local da assinatura", openPicker];
+  if(!S.out) return ["Gerar e baixar PDF assinado", generate];
+  return ["Assinar outro documento", resetDoc];
+}
+$("ctaBtn").onclick = () => nextAction()[1]();
+
+/* ============ documento ============ */
 async function loadDoc(bytes, name){
   try{
-    S.docBytes = bytes; S.docName = name;
-    S.pdf = await pdfjsLib.getDocument({data: bytes.slice(0)}).promise;
-    S.pages = S.pdf.numPages; S.page = 1; S.place = null; S.matches=[]; S.matchIdx=-1;
-    $("docName").textContent = name + ` · ${S.pages} página${S.pages>1?"s":""}`;
-    $("empty").hidden = true; $("sheet").hidden = false;
-    await render();
-    status("");
-    if (S.sigPng) findText(true);
+    const pdf = await pdfjsLib.getDocument({data: bytes.slice(0)}).promise;
+    S.docBytes=bytes; S.docName=name; S.pdf=pdf; S.pages=pdf.numPages; S.sizes={};
+    S.place=null; S.out=null; S.pvPage=1; status("");
+    $("docName").textContent=name;
+    const sz=await pageSize(1);
+    $("docMeta").textContent=`${S.pages} página${S.pages>1?"s":""} · ${fmt(sz.width*CM)} × ${fmt(sz.height*CM)} cm`;
+    update(); await renderPreview();
+    if(S.sigPng) setTimeout(()=>$("openPicker").focus(),50);
   }catch(e){ console.error(e); status("Não consegui abrir este PDF. Ele pode estar protegido por senha ou corrompido.","err"); }
-  refresh();
-}
-let renderTask=null;
-async function render(){
-  if(!S.pdf) return;
-  const p = await S.pdf.getPage(S.page);
-  S.vp1 = p.getViewport({scale:1});
-  const cssW = Math.min($("sheet").parentElement.clientWidth - 2, 900);
-  const scale = cssW / S.vp1.width, dpr = Math.min(window.devicePixelRatio||1, 3);
-  const vp = p.getViewport({scale: scale*dpr});
-  const cv = $("cv"); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
-  $("sheet").style.width = cssW+"px";
-  if(renderTask) { try{renderTask.cancel();}catch(_){} }
-  renderTask = p.render({canvasContext: cv.getContext("2d"), viewport: vp});
-  try{ await renderTask.promise; }catch(_){}
-  refresh();
 }
 $("docIn").addEventListener("change", async e => {
-  const f = e.target.files[0]; if(!f) return; S.isDemo=false;
-  loadDoc(new Uint8Array(await f.arrayBuffer()), f.name); e.target.value="";
+  const f=e.target.files[0]; if(!f) return; e.target.value="";
+  await loadDoc(new Uint8Array(await f.arrayBuffer()), f.name);
 });
-$("prev").onclick = () => { if(S.page>1){S.page--; render();} };
-$("next").onclick = () => { if(S.page<S.pages){S.page++; render();} };
-let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt=setTimeout(render,150); });
+function resetDoc(){ S.docBytes=null; S.pdf=null; S.pages=0; S.place=null; S.out=null; status(""); $("pvDesk").hidden=true; $("pvEmpty").hidden=false; $("pvPager").hidden=true; update(); window.scrollTo({top:0,behavior:"smooth"}); }
+$("newBtn").onclick=resetDoc;
 
-/* ---------- Assinatura ---------- */
+/* arrastar e soltar */
+function dropZone(card, handler){
+  const el=$(card);
+  ["dragenter","dragover"].forEach(t=>el.addEventListener(t,e=>{e.preventDefault(); el.classList.add("drag");}));
+  ["dragleave","drop"].forEach(t=>el.addEventListener(t,()=>el.classList.remove("drag")));
+  el.addEventListener("drop",e=>{e.preventDefault(); const f=e.dataTransfer.files[0]; if(f) handler(f);});
+}
+window.addEventListener("dragover",e=>e.preventDefault()); window.addEventListener("drop",e=>e.preventDefault());
+dropZone("cDoc", async f=>{ if(!/pdf$/i.test(f.type)&&!/\.pdf$/i.test(f.name)) return status("O documento precisa ser um PDF.","err"); loadDoc(new Uint8Array(await f.arrayBuffer()), f.name); });
+dropZone("cSig", f=>useSigFile(f));
+
+/* ============ prévia ============ */
+let pvTask=null;
+async function renderPreview(){
+  if(!S.pdf){ return; }
+  $("pvEmpty").hidden=true; $("pvDesk").hidden=false;
+  const n=S.pvPage;
+  $("pvPager").hidden=S.pages<2; $("pvLbl").textContent=`${n} / ${S.pages}`;
+  $("pvPrev").disabled=n<=1; $("pvNext").disabled=n>=S.pages;
+  const p=await S.pdf.getPage(n), v1=p.getViewport({scale:1});
+  const avail=$("pvDesk").clientWidth-36, maxH=Math.max(320, window.innerHeight*0.78);
+  const cssW=Math.max(120, Math.min(avail, 760, maxH*v1.width/v1.height));
+  const dpr=Math.min(window.devicePixelRatio||1,2.5);
+  const vp=p.getViewport({scale:cssW/v1.width*dpr}); const cv=$("pvCv");
+  if(pvTask){ try{pvTask.cancel();}catch(_){} }
+  cv.width=Math.floor(vp.width); cv.height=Math.floor(vp.height); $("pvSheet").style.width=cssW+"px";
+  pvTask=p.render({canvasContext:cv.getContext("2d"),viewport:vp}); try{await pvTask.promise;}catch(_){}
+  placePreviewSig();
+}
+function placePreviewSig(){
+  const img=$("pvSig"), box=$("pvBox");
+  if(!S.place||!S.sigUrl||S.place.page!==S.pvPage){ img.hidden=true; box.hidden=true; return; }
+  const r=S.place; const pos=(el)=>{ el.style.left=r.x*100+"%"; el.style.top=r.y*100+"%"; el.style.width=r.w*100+"%"; el.style.height=r.h*100+"%"; };
+  img.src=S.sigUrl; pos(img); pos(box); img.hidden=false; box.hidden=!!S.out;
+}
+$("pvPrev").onclick=()=>{ if(S.pvPage>1){ S.pvPage--; renderPreview(); } };
+$("pvNext").onclick=()=>{ if(S.pvPage<S.pages){ S.pvPage++; renderPreview(); } };
+const renderPreviewPage=renderPreview;
+$("pvSheet").onclick=()=>{ if(S.pdf&&S.sigPng) openPicker(); else if(!S.sigPng) status("Escolha a assinatura (passo 2) para marcar o local.","err"); };
+let rz; window.addEventListener("resize",()=>{ clearTimeout(rz); rz=setTimeout(()=>{ if(S.pdf) renderPreviewPage(); if(!$("picker").hidden) renderPicker(); },180); });
+
+/* ============ assinatura ============ */
 async function sourceToCanvas(file){
   if (file.type==="application/pdf" || /\.pdf$/i.test(file.name)){
-    const pdf = await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
-    const p = await pdf.getPage(1); const v1 = p.getViewport({scale:1});
-    const vp = p.getViewport({scale: 2400/Math.max(v1.width,v1.height)});
-    const c = document.createElement("canvas"); c.width=Math.floor(vp.width); c.height=Math.floor(vp.height);
+    const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+    const p=await pdf.getPage(1); const v1=p.getViewport({scale:1});
+    const vp=p.getViewport({scale:2400/Math.max(v1.width,v1.height)});
+    const c=document.createElement("canvas"); c.width=Math.floor(vp.width); c.height=Math.floor(vp.height);
     const ctx=c.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,c.width,c.height);
-    await p.render({canvasContext:ctx, viewport:vp}).promise; return c;
+    await p.render({canvasContext:ctx,viewport:vp}).promise; return c;
   }
-  const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 2400/Math.max(bmp.width,bmp.height));
-  const c = document.createElement("canvas"); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k);
+  const bmp=await createImageBitmap(file);
+  const k=Math.min(1,2400/Math.max(bmp.width,bmp.height));
+  const c=document.createElement("canvas"); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k);
   const ctx=c.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,c.width,c.height); ctx.drawImage(bmp,0,0,c.width,c.height); return c;
 }
 async function processSig(){
   if(!S.sigSrc) return;
   const src=S.sigSrc, W=src.width, H=src.height;
-  const d = src.getContext("2d").getImageData(0,0,W,H).data;
-  const T = +$("thr").value, LO = 110, ignoreFoot = $("foot").checked;
-  const limitY = ignoreFoot ? Math.floor(H*0.9) : H;
-  const out = new ImageData(W,H); const o = out.data;
-  let x0=W,y0=H,x1=-1,y1=-1;
-  const rowCount = new Uint32Array(H), colCount = new Uint32Array(W);
+  const d=src.getContext("2d").getImageData(0,0,W,H).data;
+  const T=+$("thr").value, LO=110, limitY=$("foot").checked?Math.floor(H*0.9):H;
+  const out=new ImageData(W,H), o=out.data, rowC=new Uint32Array(H), colC=new Uint32Array(W);
   for(let y=0;y<limitY;y++) for(let x=0;x<W;x++){
     const i=(y*W+x)*4, r=d[i],g=d[i+1],b=d[i+2], lum=0.299*r+0.587*g+0.114*b;
-    let a = (T-lum)/(T-LO); a = a<0?0:a>1?1:a;
-    if(a>0){ o[i]=r;o[i+1]=g;o[i+2]=b;o[i+3]=Math.round(a*255);
-      if(a>0.5){ rowCount[y]++; colCount[x]++; } }
+    let a=(T-lum)/(T-LO); a=a<0?0:a>1?1:a;
+    if(a>0){ o[i]=r;o[i+1]=g;o[i+2]=b;o[i+3]=Math.round(a*255); if(a>0.5){rowC[y]++;colC[x]++;} }
   }
-  for(let y=0;y<H;y++) if(rowCount[y]>=2){ if(y<y0)y0=y; y1=y; }
-  for(let x=0;x<W;x++) if(colCount[x]>=2){ if(x<x0)x0=x; x1=x; }
-  if(x1<0){ S.sigPng=null; $("sigPrev").innerHTML='<span class="hint">Não achei traços de tinta. Diminua a "Limpeza do fundo" ou tente outra imagem.</span>'; refresh(); return; }
-  const pad = Math.round(Math.max(W,H)*0.006);
+  let x0=W,y0=H,x1=-1,y1=-1;
+  for(let y=0;y<H;y++) if(rowC[y]>=2){ if(y<y0)y0=y; y1=y; }
+  for(let x=0;x<W;x++) if(colC[x]>=2){ if(x<x0)x0=x; x1=x; }
+  if(x1<0){ S.sigPng=null; S.sigUrl=null; update(); status('Não achei traços de tinta. Em "Ajustes da assinatura", aumente a limpeza do fundo ou use outra imagem.',"err"); $("adj").open=true; return; }
+  const pad=Math.round(Math.max(W,H)*0.006);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(W-1,x1+pad); y1=Math.min(limitY-1,y1+pad);
   const full=document.createElement("canvas"); full.width=W; full.height=H; full.getContext("2d").putImageData(out,0,0);
   const c=document.createElement("canvas"); c.width=x1-x0+1; c.height=y1-y0+1;
   c.getContext("2d").drawImage(full,x0,y0,c.width,c.height,0,0,c.width,c.height);
-  S.sigAspect = c.height/c.width;
-  const blob = await new Promise(r=>c.toBlob(r,"image/png"));
-  S.sigPng = new Uint8Array(await blob.arrayBuffer());
+  S.sigAspect=c.height/c.width;
+  const blob=await new Promise(r=>c.toBlob(r,"image/png"));
+  S.sigPng=new Uint8Array(await blob.arrayBuffer());
   if(S.sigUrl) URL.revokeObjectURL(S.sigUrl);
-  S.sigUrl = URL.createObjectURL(blob);
-  $("sigPrev").innerHTML=""; const im=new Image(); im.src=S.sigUrl; im.alt="Assinatura recortada"; $("sigPrev").appendChild(im);
-  $("sigImg").src = S.sigUrl;
-  if(S.pdf && !S.place) findText(true);
-  refresh();
+  S.sigUrl=URL.createObjectURL(blob);
+  $("sigBox").innerHTML=""; const im=new Image(); im.src=S.sigUrl; im.alt="Assinatura recortada"; $("sigBox").appendChild(im);
+  $("selImg").src=S.sigUrl;
+  S.out=null; update(); placePreviewSig();
 }
-/* assinatura guardada no aparelho (localStorage) */
+async function useSigFile(f){
+  try{ S.sigSrc=await sourceToCanvas(f); S.sigName=f.name; $("sigName").textContent=f.name; $("sigMeta").textContent="Fundo removido automaticamente"; await processSig(); saveSig(); if(S.sigPng) status(""); }
+  catch(err){ console.error(err); status("Não consegui ler a assinatura. Use um PDF, PNG ou JPG.","err"); }
+}
+$("sigIn").addEventListener("change", e => { const f=e.target.files[0]; if(f) useSigFile(f); e.target.value=""; });
+let pt; $("thr").addEventListener("input",()=>{ update(); clearTimeout(pt); pt=setTimeout(processSig,120); });
+$("thr").addEventListener("change",()=>saveSig());
+$("foot").addEventListener("change",async()=>{ await processSig(); saveSig(); });
+
 const KEY="assinador.sig.v1";
-function saveSig(name){
-  if(!$("remember").checked || !S.sigSrc) return;
-  try{ localStorage.setItem(KEY, JSON.stringify({name, img:S.sigSrc.toDataURL("image/jpeg",0.92), thr:+$("thr").value, foot:$("foot").checked})); $("forget").hidden=false; }catch(_){}
+function saveSig(){
+  if(!$("remember").checked||!S.sigSrc) return;
+  try{ localStorage.setItem(KEY,JSON.stringify({name:S.sigName,img:S.sigSrc.toDataURL("image/jpeg",0.92),thr:+$("thr").value,foot:$("foot").checked})); $("forget").hidden=false; $("sigMeta").textContent="Guardada neste aparelho"; }catch(_){}
 }
 async function loadSavedSig(){
   let o=null; try{ o=JSON.parse(localStorage.getItem(KEY)||"null"); }catch(_){}
   if(!o||!o.img) return false;
   const im=new Image(); im.src=o.img; await im.decode();
   const c=document.createElement("canvas"); c.width=im.naturalWidth; c.height=im.naturalHeight; c.getContext("2d").drawImage(im,0,0);
-  S.sigSrc=c; $("thr").value=o.thr||225; $("foot").checked=o.foot!==false;
-  $("sigName").textContent=(o.name||"assinatura")+" (guardada neste aparelho)"; $("forget").hidden=false;
-  await processSig(); return true;
+  S.sigSrc=c; S.sigName=o.name||"assinatura"; $("thr").value=o.thr||225; $("foot").checked=o.foot!==false;
+  $("sigName").textContent=S.sigName; $("sigMeta").textContent="Guardada neste aparelho"; $("forget").hidden=false;
+  await processSig(); return !!S.sigPng;
 }
-$("forget").onclick=()=>{ try{localStorage.removeItem(KEY);}catch(_){} $("forget").hidden=true; $("sigName").textContent+=" · removida do aparelho"; };
-$("remember").addEventListener("change",()=>{ if($("remember").checked) saveSig($("sigName").textContent.replace(/ \(.*$/,"")); });
-$("thr").addEventListener("change",()=>saveSig($("sigName").textContent.replace(/ \(.*$/,"")));
+$("forget").onclick=()=>{ try{localStorage.removeItem(KEY);}catch(_){} $("forget").hidden=true; $("remember").checked=false; $("sigMeta").textContent="Removida do aparelho (vale só para agora)"; };
+$("remember").addEventListener("change",()=>{ if($("remember").checked) saveSig(); });
 
-$("sigIn").addEventListener("change", async e => {
-  const f=e.target.files[0]; if(!f) return;
-  try{ S.sigSrc = await sourceToCanvas(f); $("sigName").textContent=f.name; await processSig(); saveSig(f.name); status(""); }
-  catch(err){ console.error(err); status("Não consegui ler a assinatura. Use um PDF, PNG ou JPG.","err"); }
-  e.target.value="";
-});
-let pt; $("thr").addEventListener("input", () => { refresh(); clearTimeout(pt); pt=setTimeout(processSig,120); });
-$("foot").addEventListener("change", processSig);
+/* ============ editor do local ============ */
+const P = { page:1, zoom:1, cssW:0, cssH:0, r:null, tool:"draw", task:null, size:null };
+const stage=$("stage"), view=$("pkView"), sel=$("sel");
+let lastFocus=null;
 
-/* ---------- Posição ---------- */
-function sigHFrac(){ return S.place.w * S.sigAspect * (S.vp1.width/S.vp1.height); }
-function positionSig(){
-  const el=$("sig");
-  if(!S.place || !S.sigPng || !S.vp1 || S.place.page!==S.page){ el.hidden=true; return; }
-  el.hidden=false;
-  el.style.left=(S.place.x*100)+"%"; el.style.top=(S.place.y*100)+"%";
-  el.style.width=(S.place.w*100)+"%"; el.style.height=(sigHFrac()*100)+"%";
+async function openPicker(){
+  if(!S.pdf||!S.sigPng) return;
+  lastFocus=document.activeElement;
+  P.page=S.place?S.place.page:S.pvPage; mq=""; P.r=S.place?{...S.place}:null; P.zoom=1; setTool("draw");
+  $("picker").hidden=false; document.documentElement.style.overflow="hidden";
+  $("pkPager").hidden=S.pages<2;
+  await renderPicker();
+  if(P.r) scrollToRect(); else view.scrollTo(0,0);
+  syncPicker(); $("pkOk").focus();
 }
-function placeAt(cx, cy){ // centro em fração
-  const w = +$("size").value/100;
-  S.place = {page:S.page, w, x:0, y:0};
-  const h = sigHFrac();
-  S.place.x = cx - w/2; S.place.y = cy - h/2; clamp(); refresh();
+function closePicker(){ $("picker").hidden=true; document.documentElement.style.overflow=""; $("loupe").hidden=true; if(lastFocus) lastFocus.focus(); }
+$("openPicker").onclick=openPicker;
+$("pkCancel").onclick=closePicker;
+$("pkOk").onclick=async()=>{
+  if(!P.r) return;
+  S.place={page:P.page,...P.r}; S.pvPage=P.page; S.out=null; status(""); closePicker(); update();
+  await renderPreview();
+  const sz=await pageSize(S.place.page);
+  $("posText").innerHTML=""; const b=document.createElement("b"); b.textContent=`Página ${S.place.page}`;
+  $("posText").append(b, ` · área de ${dimsText(S.place,sz)}`);
+  $("genBtn").focus();
+};
+$("picker").addEventListener("keydown",e=>{
+  if(e.key==="Escape"){ e.preventDefault(); closePicker(); }
+  if(e.key==="Tab"){ const f=[...$("picker").querySelectorAll("button:not(:disabled),input,[tabindex='0']")].filter(el=>!el.closest("[hidden]")); const i=f.indexOf(document.activeElement);
+    if(e.shiftKey&&i<=0){ e.preventDefault(); f[f.length-1].focus(); } else if(!e.shiftKey&&i===f.length-1){ e.preventDefault(); f[0].focus(); } }
+});
+
+async function renderPicker(){
+  const p=await S.pdf.getPage(P.page), v1=p.getViewport({scale:1}); P.size={width:v1.width,height:v1.height};
+  const fitW=Math.max(200, Math.min(view.clientWidth-40, 1100));
+  P.cssW=Math.round(fitW*P.zoom); P.cssH=Math.round(P.cssW*v1.height/v1.width);
+  stage.style.width=P.cssW+"px"; stage.style.height=P.cssH+"px";
+  const dpr=Math.min(window.devicePixelRatio||1, Math.sqrt(14e6/(P.cssW*P.cssH)), 3);
+  const vp=p.getViewport({scale:P.cssW/v1.width*dpr}); const cv=$("pkCv");
+  if(P.task){ try{P.task.cancel();}catch(_){} }
+  cv.width=Math.floor(vp.width); cv.height=Math.floor(vp.height);
+  P.task=p.render({canvasContext:cv.getContext("2d"),viewport:vp}); try{ await P.task.promise; }catch(_){}
+  $("pkLbl").textContent=`${P.page} / ${S.pages}`; $("pkPrev").disabled=P.page<=1; $("pkNext").disabled=P.page>=S.pages;
+  $("zLbl").textContent=Math.round(P.zoom*100)+"%";
+  syncPicker();
 }
-function clamp(){ const p=S.place, h=sigHFrac();
-  p.x=Math.min(Math.max(p.x,-p.w*0.2),1-p.w*0.8); p.y=Math.min(Math.max(p.y,-h*0.2),1-h*0.8); }
-function frac(ev){ const r=$("sheet").getBoundingClientRect(); return [(ev.clientX-r.left)/r.width,(ev.clientY-r.top)/r.height]; }
+function syncPicker(){
+  const has=!!P.r; $("pkOk").disabled=!has;
+  if(!has){ sel.hidden=true; $("pkSub").textContent="Desenhe um retângulo na página"; return; }
+  const r=P.r; sel.hidden=false;
+  sel.classList.toggle("small", r.w*P.cssW<80 || r.h*P.cssH<50);
+  sel.style.left=r.x*100+"%"; sel.style.top=r.y*100+"%"; sel.style.width=r.w*100+"%"; sel.style.height=r.h*100+"%";
+  sel.classList.toggle("low", r.y*P.cssH<30);
+  $("dims").textContent=dimsText(r,P.size);
+  $("pkSub").textContent=`Página ${P.page} · ${dimsText(r,P.size)}`;
+}
+function scrollToRect(){
+  if(!P.r) return; const cx=(P.r.x+P.r.w/2)*P.cssW, cy=(P.r.y+P.r.h/2)*P.cssH;
+  view.scrollTo({left:Math.max(0,stage.offsetLeft+cx-view.clientWidth/2), top:Math.max(0,stage.offsetTop+cy-view.clientHeight/2)});
+}
+function setTool(t){ P.tool=t; $("toolDraw").setAttribute("aria-pressed",t==="draw"); $("toolPan").setAttribute("aria-pressed",t==="pan");
+  stage.classList.toggle("draw",t==="draw"); stage.classList.toggle("pan",t==="pan");
+  $("pkMsg").textContent = t==="draw" ? "Arraste sobre a folha para desenhar a área. Arraste as bolinhas para ajustar. Dois dedos movem e dão zoom." : "Arraste para andar pela folha. Volte para Marcar para desenhar a área."; }
+$("toolDraw").onclick=()=>setTool("draw"); $("toolPan").onclick=()=>setTool("pan");
+$("pkPrev").onclick=async()=>{ if(P.page>1){ P.page--; if(P.r) P.r=null; await renderPicker(); view.scrollTo(0,0);} };
+$("pkNext").onclick=async()=>{ if(P.page<S.pages){ P.page++; if(P.r) P.r=null; await renderPicker(); view.scrollTo(0,0);} };
 
-let drag=null;
-$("sheet").addEventListener("pointerdown", ev => {
-  if(!S.sigPng){ status("Escolha a assinatura primeiro (passo 2).","err"); return; }
-  const [fx,fy]=frac(ev);
-  if(ev.target.id==="handle"){ drag={mode:"size", sx:fx, w0:S.place.w}; }
-  else if(ev.target.closest("#sig")){ drag={mode:"move", dx:fx-S.place.x, dy:fy-S.place.y}; }
-  else { placeAt(fx,fy); drag={mode:"move", dx:fx-S.place.x, dy:fy-S.place.y}; }
-  $("sheet").setPointerCapture(ev.pointerId); ev.preventDefault();
+/* zoom mantendo um ponto da tela parado */
+async function setZoom(z, cx, cy){
+  z=clamp(z,0.5,5); if(Math.abs(z-P.zoom)<0.01) return;
+  const vr=view.getBoundingClientRect();
+  if(cx==null){ cx=vr.left+view.clientWidth/2; cy=vr.top+view.clientHeight/2; }
+  const sr=stage.getBoundingClientRect(); const fx=(cx-sr.left)/sr.width, fy=(cy-sr.top)/sr.height;
+  P.zoom=z; await renderPicker();
+  view.scrollLeft=stage.offsetLeft+fx*P.cssW-(cx-vr.left); view.scrollTop=stage.offsetTop+fy*P.cssH-(cy-vr.top);
+}
+const ZS=[0.5,0.75,1,1.5,2,3,4,5];
+$("zIn").onclick=()=>setZoom(ZS.find(z=>z>P.zoom+0.01)||5);
+$("zOut").onclick=()=>setZoom([...ZS].reverse().find(z=>z<P.zoom-0.01)||0.5);
+$("zFit").onclick=()=>{ P.zoom=1; renderPicker().then(()=>P.r?scrollToRect():view.scrollTo(0,0)); };
+view.addEventListener("wheel",e=>{ if(!e.ctrlKey) return; e.preventDefault(); setZoom(P.zoom*(e.deltaY<0?1.15:1/1.15),e.clientX,e.clientY); },{passive:false});
+
+/* ponteiros: desenhar, mover, redimensionar, dois dedos = mover/zoom */
+const ptrs=new Map(); let act=null, pinch=null;
+function frac(ev){ const b=stage.getBoundingClientRect(); return [clamp((ev.clientX-b.left)/b.width,0,1), clamp((ev.clientY-b.top)/b.height,0,1)]; }
+function defaultRect(cx,cy){ const w=0.3, h=Math.min(0.25, w*S.sigAspect*(P.size.width/P.size.height)*1.15); return {x:clamp(cx-w/2,0,1-w), y:clamp(cy-h/2,0,1-h), w, h}; }
+stage.addEventListener("pointerdown",ev=>{
+  if(ev.pointerType==="mouse"&&ev.button!==0) return;
+  ptrs.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+  if(ptrs.size===2 && ev.pointerType==="touch"){ // começa gesto de dois dedos
+    if(act&&act.r0!==undefined) { P.r=act.r0; syncPicker(); }
+    act=null; hideLoupe();
+    const [a,b]=[...ptrs.values()], m0={x:(a.x+b.x)/2,y:(a.y+b.y)/2}, sr=stage.getBoundingClientRect();
+    const o={x:m0.x-sr.left, y:m0.y-sr.top};
+    pinch={d0:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)), m0, m:m0, sl:view.scrollLeft, st:view.scrollTop, s:1, f:{x:o.x/sr.width, y:o.y/sr.height}};
+    stage.style.transformOrigin=`${o.x}px ${o.y}px`;
+    return;
+  }
+  if(ptrs.size>1) return;
+  if(P.tool==="pan"){ if(ev.pointerType==="mouse"){ act={mode:"pan",x:ev.clientX,y:ev.clientY,sl:view.scrollLeft,st:view.scrollTop}; stage.classList.add("grabbing"); } return; }
+  const [fx,fy]=frac(ev); const h=ev.target.dataset&&ev.target.dataset.h;
+  if(h&&P.r) act={mode:"size",h,fx,fy,r0:{...P.r}};
+  else if(P.r&&ev.target.closest("#sel")) act={mode:"move",fx,fy,r0:{...P.r}};
+  else act={mode:"draw",fx,fy,r0:P.r?{...P.r}:null,sx:ev.clientX,sy:ev.clientY,moved:false};
+  try{ stage.setPointerCapture(ev.pointerId); }catch(_){}
+  ev.preventDefault();
 });
-$("sheet").addEventListener("pointermove", ev => {
-  if(!drag) return; const [fx,fy]=frac(ev);
-  if(drag.mode==="move"){ S.place.x=fx-drag.dx; S.place.y=fy-drag.dy; }
-  else { S.place.w=Math.min(0.9,Math.max(0.05,drag.w0+(fx-drag.sx))); $("size").value=Math.round(S.place.w*100); }
-  clamp(); refresh();
+stage.addEventListener("pointermove",ev=>{
+  if(!ptrs.has(ev.pointerId)) return; ptrs.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+  if(pinch&&ptrs.size>=2){
+    const [a,b]=[...ptrs.values()]; const d=Math.hypot(a.x-b.x,a.y-b.y), m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    pinch.s=clamp(d/pinch.d0, 0.5/P.zoom, 5/P.zoom);
+    view.scrollLeft=pinch.sl-(m.x-pinch.m0.x); view.scrollTop=pinch.st-(m.y-pinch.m0.y);
+    stage.style.transform=`scale(${pinch.s})`; pinch.m=m; return;
+  }
+  if(!act) return;
+  if(act.mode==="pan"){ view.scrollLeft=act.sl-(ev.clientX-act.x); view.scrollTop=act.st-(ev.clientY-act.y); return; }
+  const [fx,fy]=frac(ev); const minW=14/P.cssW, minH=10/P.cssH;
+  if(act.mode==="draw"){
+    if(!act.moved && Math.hypot(ev.clientX-act.sx,ev.clientY-act.sy)<6) return;
+    act.moved=true;
+    P.r={x:Math.min(act.fx,fx), y:Math.min(act.fy,fy), w:Math.max(Math.abs(fx-act.fx),minW), h:Math.max(Math.abs(fy-act.fy),minH)};
+  } else if(act.mode==="move"){
+    const r=act.r0; P.r={...r, x:clamp(r.x+fx-act.fx,0,1-r.w), y:clamp(r.y+fy-act.fy,0,1-r.h)};
+  } else {
+    const r=act.r0, h=act.h, dx=fx-act.fx, dy=fy-act.fy;
+    let L=r.x, T=r.y, R=r.x+r.w, B=r.y+r.h;
+    if(h.includes("w")) L=clamp(L+dx,0,R-minW); if(h.includes("e")) R=clamp(R+dx,L+minW,1);
+    if(h.includes("n")) T=clamp(T+dy,0,B-minH); if(h.includes("s")) B=clamp(B+dy,T+minH,1);
+    P.r={x:L,y:T,w:R-L,h:B-T};
+  }
+  if(!["x","y","w","h"].every(k=>Number.isFinite(P.r[k]))) P.r=act.r0;
+  syncPicker();
+  if(ev.pointerType!=="mouse") showLoupe(ev.clientX,ev.clientY);
 });
-const end = () => { drag=null; };
-$("sheet").addEventListener("pointerup", end); $("sheet").addEventListener("pointercancel", end);
-$("size").addEventListener("input", () => {
-  if(S.place && S.vp1){ const cx=S.place.x+S.place.w/2, by=S.place.y+sigHFrac();
-    S.place.w=+$("size").value/100; S.place.x=cx-S.place.w/2; S.place.y=by-sigHFrac(); clamp(); }
-  refresh();
+async function endPtr(ev){
+  ptrs.delete(ev.pointerId);
+  if(pinch){
+    if(ptrs.size<2){
+      const {s,m,f}=pinch; pinch=null; stage.style.transform=""; stage.style.transformOrigin="";
+      if(Math.abs(s-1)>0.02){ const vr=view.getBoundingClientRect();
+        P.zoom=clamp(P.zoom*s,0.5,5); await renderPicker();
+        view.scrollLeft=stage.offsetLeft+f.x*P.cssW-(m.x-vr.left); view.scrollTop=stage.offsetTop+f.y*P.cssH-(m.y-vr.top); }
+      ptrs.clear();
+    }
+    return;
+  }
+  if(!act) return;
+  if(act.mode==="draw"&&!act.moved){ const [fx,fy]=frac(ev); if(ev.type==="pointerup") P.r=defaultRect(fx,fy); }
+  if(act.mode==="pan") stage.classList.remove("grabbing");
+  act=null; hideLoupe(); syncPicker();
+}
+stage.addEventListener("pointerup",endPtr); stage.addEventListener("pointercancel",endPtr);
+
+/* lupa: mostra ampliado o que está sob o dedo */
+function showLoupe(x,y){
+  const L=$("loupe"), cv=$("pkCv"), sr=stage.getBoundingClientRect(), k=cv.width/sr.width, Z=2.6, R=62;
+  const sx=x-sr.left, sy=y-sr.top, half=R/Z;
+  const c=L.getContext("2d"), s=L.width/(R*2);
+  c.setTransform(1,0,0,1,0,0); c.fillStyle="#fff"; c.fillRect(0,0,L.width,L.height);
+  c.save(); c.beginPath(); c.arc(L.width/2,L.height/2,L.width/2,0,Math.PI*2); c.clip();
+  c.drawImage(cv,(sx-half)*k,(sy-half)*k,half*2*k,half*2*k,0,0,L.width,L.height);
+  if(P.r){ c.strokeStyle="#2c43c4"; c.lineWidth=2.5; c.setLineDash([6,4]);
+    const rx=(P.r.x*sr.width-(sx-half))*Z*s, ry=(P.r.y*sr.height-(sy-half))*Z*s;
+    c.strokeRect(rx,ry,P.r.w*sr.width*Z*s,P.r.h*sr.height*Z*s); }
+  c.setLineDash([]); c.strokeStyle="rgba(200,30,30,.85)"; c.lineWidth=2;
+  c.beginPath(); c.moveTo(L.width/2-14,L.height/2); c.lineTo(L.width/2+14,L.height/2); c.moveTo(L.width/2,L.height/2-14); c.lineTo(L.width/2,L.height/2+14); c.stroke(); c.restore();
+  L.style.left=clamp(x-R,8,window.innerWidth-2*R-8)+"px";
+  L.style.top=(y-2*R-48<8? y+48 : y-2*R-48)+"px"; L.hidden=false;
+}
+function hideLoupe(){ $("loupe").hidden=true; }
+
+/* teclado: setas movem, Shift+setas redimensionam */
+sel.addEventListener("keydown",e=>{
+  if(!P.r) return; const map={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}; const m=map[e.key]; if(!m) { if(e.key==="Enter"){ e.preventDefault(); $("pkOk").click(); } return; }
+  e.preventDefault(); const step=(e.altKey?1:4); const dx=m[0]*step/P.cssW, dy=m[1]*step/P.cssH; const r=P.r;
+  if(e.shiftKey) P.r={...r, w:clamp(r.w+dx,14/P.cssW,1-r.x), h:clamp(r.h+dy,10/P.cssH,1-r.y)};
+  else P.r={...r, x:clamp(r.x+dx,0,1-r.w), y:clamp(r.y+dy,0,1-r.h)};
+  syncPicker();
 });
 
-async function findText(silent){
-  const q = $("q").value.trim().toLowerCase();
-  if(!S.pdf || !q){ return; }
-  if(!S.sigPng){ if(!silent) status("Escolha a assinatura primeiro (passo 2).","err"); return; }
-  if(!S.matches.length || S.matches.q!==q){
-    const list=[]; list.q=q;
+/* achar texto e pôr a área acima dele */
+let matches=[], mi=-1, mq="";
+async function rectAboveText(q){
+  q=q.trim().toLowerCase(); if(!q) return null;
+  if(q!==mq){ mq=q; matches=[]; mi=-1;
     for(let n=1;n<=S.pages;n++){
       const p=await S.pdf.getPage(n), vp=p.getViewport({scale:1}), tc=await p.getTextContent();
-      for(const it of tc.items){
-        const s=(it.str||"").toLowerCase(), k=s.indexOf(q); if(k<0) continue;
+      for(const it of tc.items){ const s=(it.str||"").toLowerCase(); if(!s.includes(q)) continue;
         const t=pdfjsLib.Util.transform(vp.transform,it.transform), fh=Math.hypot(t[2],t[3]);
-        const charW = it.str.length? it.width/it.str.length : 0;
-        const x = t[4] + charW*k, w = it.str.length? it.width : 0;
-        list.push({page:n, cx:(t[4]+w/2)/vp.width, top:(t[5]-fh)/vp.height, x:x/vp.width});
-      }
+        matches.push({page:n, cx:(t[4]+it.width/2)/vp.width, top:(t[5]-fh)/vp.height, W:vp.width, H:vp.height}); }
     }
-    S.matches=list; S.matchIdx=-1;
   }
-  if(!S.matches.length){ if(!silent) status(`Não encontrei "${$("q").value.trim()}" no documento. Toque na página para posicionar.`,"err"); return; }
-  S.matchIdx=(S.matchIdx+1)%S.matches.length;
-  const m=S.matches[S.matchIdx];
-  if(S.page!==m.page){ S.page=m.page; await render(); }
-  const w=+$("size").value/100; S.place={page:m.page,w,x:m.cx-w/2,y:0};
-  S.place.y = m.top - 0.004 - sigHFrac(); clamp(); refresh();
-  status(S.matches.length>1?`Posicionada sobre a ocorrência ${S.matchIdx+1} de ${S.matches.length}. Clique de novo para a próxima.`:"Posicionada. Ajuste arrastando se quiser.","ok");
+  if(!matches.length) return null;
+  mi=(mi+1)%matches.length; const m=matches[mi];
+  const w=0.3, h=Math.min(0.2, w*S.sigAspect*(m.W/m.H)*1.15);
+  return {page:m.page, x:clamp(m.cx-w/2,0,1-w), y:clamp(m.top-0.006-h,0,1-h), w, h, idx:mi+1, total:matches.length};
 }
-$("findBtn").onclick = () => findText(false);
-$("q").addEventListener("keydown", e => { if(e.key==="Enter"){ e.preventDefault(); findText(false); } });
-$("q").addEventListener("input", () => { S.matches=[]; });
+$("findForm").addEventListener("submit",async e=>{
+  e.preventDefault(); const q=$("q").value;
+  const r=await rectAboveText(q);
+  if(!r){ $("pkMsg").textContent=`Não achei "${q.trim()}" no documento. Desenhe a área com o dedo ou o mouse.`; return; }
+  if(r.page!==P.page){ P.page=r.page; await renderPicker(); }
+  P.r={x:r.x,y:r.y,w:r.w,h:r.h}; syncPicker(); scrollToRect();
+  $("pkMsg").textContent = r.total>1 ? `Área posta acima da ocorrência ${r.idx} de ${r.total}. Toque em "Pôr acima" de novo para a próxima.` : "Área posta acima do texto. Ajuste pelas bolinhas se precisar.";
+});
+$("q").addEventListener("input",()=>{ mq=""; });
 
-/* ---------- Salvar ---------- */
-$("saveBtn").onclick = async () => {
-  const btn=$("saveBtn"); btn.disabled=true; status("Gerando…");
+/* ============ gerar / salvar ============ */
+async function generate(){
+  const btn=$("genBtn"); btn.disabled=true; status("Gerando o PDF…");
   try{
-    const {PDFDocument} = PDFLib;
-    const doc = await PDFDocument.load(S.docBytes.slice(0), {ignoreEncryption:true});
-    const png = await doc.embedPng(S.sigPng);
-    const pj = await S.pdf.getPage(S.place.page); const vp=pj.getViewport({scale:1});
-    const P=S.place, h=sigHFrac();
-    const a = vp.convertToPdfPoint(P.x*vp.width, P.y*vp.height);
-    const b = vp.convertToPdfPoint((P.x+P.w)*vp.width, (P.y+h)*vp.height);
-    const page = doc.getPage(P.page-1);
-    page.drawImage(png, {x:Math.min(a[0],b[0]), y:Math.min(a[1],b[1]), width:Math.abs(b[0]-a[0]), height:Math.abs(b[1]-a[1])});
-    const out = await doc.save();
-    const name = S.docName.replace(/\.pdf$/i,"") + " - ASSINADO.pdf";
-    if(downloads){
-      try{ await downloads.save({filename:name, data:new Blob([out],{type:"application/pdf"})}); status("PDF assinado salvo: "+name,"ok"); }
-      catch(e){
-        const c=e&&e.code;
-        if(c==="declined") status("Download cancelado.","err");
-        else if(c==="host_unavailable") status("Este app não consegue salvar arquivos. Abra esta página no navegador do celular ou no computador.","err");
-        else status("Não foi possível salvar aqui ("+(c||"erro")+").","err");
-      }
-    } else {
-      const url=URL.createObjectURL(new Blob([out],{type:"application/pdf"}));
-      const a2=document.createElement("a"); a2.href=url; a2.download=name; document.body.appendChild(a2); a2.click(); a2.remove();
-      setTimeout(()=>URL.revokeObjectURL(url),30000);
-      status("PDF assinado baixado: "+name,"ok");
-    }
-  }catch(e){ console.error(e); status("Falhou ao gerar o PDF: "+(e.message||e),"err"); }
-  btn.disabled=false; refresh();
+    const doc=await PDFLib.PDFDocument.load(S.docBytes.slice(0),{ignoreEncryption:true});
+    const png=await doc.embedPng(S.sigPng);
+    const pj=await S.pdf.getPage(S.place.page), vp=pj.getViewport({scale:1});
+    const f=fitSig(S.place,{width:vp.width,height:vp.height});
+    const a=vp.convertToPdfPoint(f.x*vp.width,f.y*vp.height), b=vp.convertToPdfPoint((f.x+f.w)*vp.width,(f.y+f.h)*vp.height);
+    doc.getPage(S.place.page-1).drawImage(png,{x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),width:Math.abs(b[0]-a[0]),height:Math.abs(b[1]-a[1])});
+    S.out=new Blob([await doc.save()],{type:"application/pdf"});
+    S.outName=S.docName.replace(/\.pdf$/i,"")+" - ASSINADO.pdf";
+    update(); placePreviewSig(); await deliver();
+  }catch(e){ console.error(e); status("Não foi possível gerar o PDF: "+(e.message||e),"err"); }
+  update();
+}
+async function deliver(){
+  if(downloads){
+    try{ await downloads.save({filename:S.outName,data:S.out}); status("Pronto! Salvo como "+S.outName,"ok"); }
+    catch(e){ const c=e&&e.code;
+      if(c==="declined") status("Download cancelado. Toque em \"Baixar de novo\" quando quiser.","err");
+      else if(c==="host_unavailable") status("Este app não consegue salvar arquivos. Abra esta página no navegador do celular ou no computador.","err");
+      else status("Não foi possível salvar aqui ("+(c||"erro")+").","err"); }
+    return;
+  }
+  const url=URL.createObjectURL(S.out); const a=document.createElement("a"); a.href=url; a.download=S.outName;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000);
+  status("Pronto! Baixado como "+S.outName+" (pasta Downloads).","ok");
+}
+$("genBtn").onclick=generate;
+$("againBtn").onclick=deliver;
+try{ const probe=new File([new Blob(["x"])],"a.pdf",{type:"application/pdf"});
+  if(!inClaude && navigator.canShare && navigator.canShare({files:[probe]})) $("shareBtn").hidden=false; }catch(_){}
+$("shareBtn").onclick=async()=>{
+  try{ await navigator.share({files:[new File([S.out],S.outName,{type:"application/pdf"})], title:S.outName}); }
+  catch(e){ if(e&&e.name!=="AbortError") status("Não foi possível compartilhar daqui. Use \"Baixar de novo\".","err"); }
 };
 
-/* ---------- Exemplo ---------- */
-$("demo").onclick = async () => {
-  const {PDFDocument, StandardFonts, rgb} = PDFLib;
-  const d = await PDFDocument.create(); const pg=d.addPage([595,842]);
+/* ============ exemplo ============ */
+$("demo").onclick=async()=>{
+  const {PDFDocument,StandardFonts,rgb}=PDFLib;
+  const d=await PDFDocument.create(); const pg=d.addPage([595,842]);
   const f=await d.embedFont(StandardFonts.Helvetica), fb=await d.embedFont(StandardFonts.HelveticaBold);
-  pg.drawText("EXEMPLO - AUTORIZAÇÃO DE SERVIÇO".normalize("NFD").replace(/[̀-ͯ]/g,""),{x:50,y:770,size:16,font:fb});
-  ["Este e um documento de exemplo para testar o assinador.","Escolha o seu PDF no passo 1 para usar de verdade."].forEach((t,i)=>pg.drawText(t,{x:50,y:730-i*20,size:11,font:f,color:rgb(.3,.3,.3)}));
+  pg.drawText("AUTORIZACAO DE SERVICO (EXEMPLO)",{x:50,y:770,size:16,font:fb});
+  ["Documento de teste para conhecer o assinador.","Para usar de verdade, escolha o seu PDF no passo 1."].forEach((t,i)=>pg.drawText(t,{x:50,y:735-i*18,size:11,font:f,color:rgb(.35,.35,.4)}));
+  for(let i=0;i<9;i++) pg.drawRectangle({x:50,y:640-i*26,width:495-(i%3)*60,height:7,color:rgb(.9,.91,.94)});
   pg.drawLine({start:{x:50,y:150},end:{x:300,y:150},thickness:.8});
-  pg.drawText("ASSINATURA",{x:130,y:136,size:10,font:fb});
+  pg.drawText("ASSINATURA",{x:140,y:136,size:10,font:fb});
   pg.drawText("DATA: 28/11/2026",{x:380,y:136,size:11,font:fb});
-  const bytes = await d.save();
-  // assinatura de exemplo desenhada à mão em um canvas
-  const c=document.createElement("canvas"); c.width=900; c.height=300; const x=c.getContext("2d");
-  x.fillStyle="#fff"; x.fillRect(0,0,900,300); x.strokeStyle="#1b2a8c"; x.lineWidth=7; x.lineCap="round"; x.lineJoin="round";
-  x.beginPath(); x.moveTo(80,200); x.bezierCurveTo(120,40,200,60,170,180); x.bezierCurveTo(150,260,260,120,300,150);
-  x.bezierCurveTo(340,180,380,90,420,160); x.bezierCurveTo(450,210,500,100,540,150); x.bezierCurveTo(580,200,640,80,700,140);
-  x.bezierCurveTo(740,180,790,150,830,120); x.stroke();
-  if(!(await loadSavedSig().catch(()=>false))){ S.sigSrc=c; $("sigName").textContent="assinatura de exemplo"; await processSig(); }
-  S.isDemo=true; await loadDoc(bytes,"exemplo.pdf"); $("docName").textContent="exemplo.pdf (documento de teste)";
+  if(!S.sigPng){
+    const c=document.createElement("canvas"); c.width=900; c.height=300; const x=c.getContext("2d");
+    x.fillStyle="#fff"; x.fillRect(0,0,900,300); x.strokeStyle="#1b2a8c"; x.lineWidth=7; x.lineCap="round"; x.lineJoin="round";
+    x.beginPath(); x.moveTo(80,200); x.bezierCurveTo(120,40,200,60,170,180); x.bezierCurveTo(150,260,260,120,300,150);
+    x.bezierCurveTo(340,180,380,90,420,160); x.bezierCurveTo(450,210,500,100,540,150); x.bezierCurveTo(580,200,640,80,700,140);
+    x.bezierCurveTo(740,180,790,150,830,120); x.stroke();
+    S.sigSrc=c; S.sigName="assinatura de exemplo"; $("sigName").textContent=S.sigName; $("sigMeta").textContent="Só para teste";
+    $("remember").checked=false; await processSig();
+  }
+  await loadDoc(await d.save(),"exemplo.pdf");
+  const r=await rectAboveText("DATA:");
+  if(r){ S.place={page:r.page,x:r.x,y:r.y,w:r.w,h:r.h}; S.pvPage=r.page; update(); await renderPreview();
+    const sz=await pageSize(1); $("posText").textContent=`Página 1 · área de ${dimsText(S.place,sz)}`; }
 };
-refresh();
-if (window.PDFLib && window.pdfjsLib) $("demo").onclick().catch(console.error);
-else status("Sem internet: as bibliotecas de PDF não carregaram. Conecte-se e recarregue a página.","err");})();
+
+/* ============ início ============ */
+update();
+if(!(window.PDFLib&&window.pdfjsLib)) status("As bibliotecas de PDF não carregaram. Verifique a internet e abra de novo.","err");
+else loadSavedSig().catch(()=>false).then(()=>update());
+})();
 </script>
